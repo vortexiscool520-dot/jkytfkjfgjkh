@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dungeon Runner Pro</title>
+<style>
+  body {
+    margin: 0;
+    background: #111;
+    color: #fff;
+    font-family: monospace;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    margin: auto;
+    background: #222;
+    border: 2px solid #555;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="600" height="400"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const TILE_SIZE = 40;
+const ROWS = canvas.height / TILE_SIZE;
+const COLS = canvas.width / TILE_SIZE;
+
+let level = 1;
+let score = 0;
+let gameOver = false;
+
+// Player object
+let player = { 
+    x: 1, y: 1, color: '#0f0', health: 5, attacking: false 
+};
+
+// Dungeon layout
+let dungeon = [];
+function generateDungeon(){
+    dungeon = [];
+    for(let y=0; y<ROWS; y++){
+        dungeon[y] = [];
+        for(let x=0; x<COLS; x++){
+            if(y===0 || y===ROWS-1 || x===0 || x===COLS-1 || Math.random()<0.1+level*0.02){
+                dungeon[y][x] = 1; // wall
+            } else {
+                dungeon[y][x] = 0; // empty
+            }
+        }
+    }
+}
+
+// Treasure
+let treasure = { x: 0, y: 0, color: '#ff0' };
+function placeTreasure(){
+    let x, y;
+    do {
+        x = Math.floor(Math.random()*COLS);
+        y = Math.floor(Math.random()*ROWS);
+    } while(dungeon[y][x]===1 || (x===player.x && y===player.y));
+    treasure.x = x;
+    treasure.y = y;
+}
+
+// Enemies
+let enemies = [];
+function spawnEnemies(count=level+2){
+    enemies = [];
+    for(let i=0;i<count;i++){
+        let x, y;
+        do {
+            x = Math.floor(Math.random()*COLS);
+            y = Math.floor(Math.random()*ROWS);
+        } while(dungeon[y][x]===1 || (x===player.x && y===player.y));
+        enemies.push({ x, y, color: '#f00', health: 1 });
+    }
+}
+
+// Initialize first level
+function initLevel(){
+    generateDungeon();
+    placeTreasure();
+    spawnEnemies();
+}
+initLevel();
+
+// Draw everything
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // Dungeon
+    for(let y=0;y<ROWS;y++){
+        for(let x=0;x<COLS;x++){
+            if(dungeon[y][x]===1){
+                ctx.fillStyle = '#555';
+                ctx.fillRect(x*TILE_SIZE, y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            }
+        }
+    }
+    // Treasure
+    ctx.fillStyle = treasure.color;
+    ctx.fillRect(treasure.x*TILE_SIZE, treasure.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    // Enemies
+    enemies.forEach(e=>{
+        ctx.fillStyle = e.color;
+        ctx.fillRect(e.x*TILE_SIZE, e.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    });
+    // Player
+    ctx.fillStyle = player.color;
+    ctx.fillRect(player.x*TILE_SIZE, player.y*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+
+    // HUD
+    ctx.fillStyle = '#fff';
+    ctx.font = '20px monospace';
+    ctx.fillText(`Score: ${score}`, 10, 20);
+    ctx.fillText(`Health: ${player.health}`, 10, 45);
+    ctx.fillText(`Level: ${level}`, 10, 70);
+
+    if(gameOver){
+        ctx.fillStyle = '#fff';
+        ctx.font = '40px monospace';
+        ctx.fillText('GAME OVER', canvas.width/2 - 120, canvas.height/2);
+    }
+}
+
+// Handle player input
+let keys = {};
+document.addEventListener('keydown', e=>{
+    keys[e.key] = true;
+});
+document.addEventListener('keyup', e=>{
+    keys[e.key] = false;
+});
+
+function movePlayer(){
+    if(gameOver) return;
+    let nx = player.x;
+    let ny = player.y;
+    if(keys['ArrowUp']) ny--;
+    if(keys['ArrowDown']) ny++;
+    if(keys['ArrowLeft']) nx--;
+    if(keys['ArrowRight']) nx++;
+    if(dungeon[ny][nx]===0) player.x = nx, player.y = ny;
+    // Attack
+    if(keys[' ']) player.attacking = true;
+    else player.attacking = false;
+}
+
+// Enemy AI
+function moveEnemies(){
+    enemies.forEach(e=>{
+        let dir = Math.floor(Math.random()*4);
+        let nx=e.x, ny=e.y;
+        if(dir===0) ny--;
+        if(dir===1) ny++;
+        if(dir===2) nx--;
+        if(dir===3) nx++;
+        if(dungeon[ny][nx]===0 && !(nx===player.x && ny===player.y)){
+            e.x = nx;
+            e.y = ny;
+        }
+        // Collision with player
+        if(e.x===player.x && e.y===player.y){
+            if(player.attacking){
+                e.health--;
+            } else {
+                player.health--;
+            }
+        }
+    });
+    enemies = enemies.filter(e=>e.health>0);
+}
+
+// Game logic
+function checkTreasure(){
+    if(player.x===treasure.x && player.y===treasure.y){
+        score += 10;
+        level++;
+        initLevel();
+    }
+}
+
+function checkGameOver(){
+    if(player.health<=0) gameOver = true;
+}
+
+// Main loop
+function loop(){
+    movePlayer();
+    moveEnemies();
+    checkTreasure();
+    checkGameOver();
+    draw();
+    if(!gameOver) requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
